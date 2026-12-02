@@ -1,36 +1,20 @@
-# M21 GO — Stage 1 Foundation
+# M21 GO — Stage 2
 
-Native Android app starter using Kotlin and Jetpack Compose.
+Android gaming companion for the Samsung Galaxy M21 (Android 12), built with Kotlin and Jetpack Compose.
 
-## Build APK with GitHub Actions (no Android Studio needed)
+## Stage 2 features
+- PUBG MOBILE FLASH launcher (`com.tencent.igfit`).
+- Draggable floating HUD bubble with compact and expanded states.
+- Show/hide controls in the dashboard and in the expanded HUD.
+- RAM, battery temperature, thermal severity and display refresh-rate readouts.
+- Quick Optimize Check with honest, safe recommendations.
+- No root, no PUBG file modification, no CPU/GPU overclocking, and no disabling thermal safeguards.
 
-1. Create a GitHub repository, for example `M21GO`.
-2. Upload the **contents** of this project folder to the repository root (not the ZIP file itself).
-3. Use `main` as the default branch.
-4. Open the repository's **Actions** tab.
-5. Select **Build M21 GO APK** and press **Run workflow**. A push to `main` also starts a build automatically.
-6. Wait for the workflow to finish successfully (green check).
-7. Open that workflow run and find **Artifacts**.
-8. Download `M21GO-debug-apk`, extract the downloaded artifact ZIP, then install `app-debug.apk` on the phone.
+## FPS measurement note
+The HUD displays `FPS --` until an actual frame-data provider is connected. The display refresh rate is shown separately in Hz and is not presented as game FPS. Accurate cross-app FPS monitoring on a non-root device needs a privileged bridge such as Shizuku/ADB and device-specific validation; that integration is not included in this Stage 2 build.
 
-## Build environment
-- Android Gradle Plugin 8.13.2
-- Gradle 8.13
-- JDK 17
-- Android SDK Platform 36 / Build Tools 36.0.0
-- Minimum Android API 29; intended to run on Android 12 / API 31
+## Build
+GitHub Actions builds the APK on its hosted runner. No Android Studio, Android SDK or Gradle installation is required on the developer's PC.
 
-## Current capabilities
-- Dark gaming dashboard.
-- Total and available RAM snapshot.
-- Battery percentage and battery temperature.
-- Android thermal severity status.
-- Launch intent for PUBG Mobile global package `com.tencent.ig`.
-
-## Important limitations
-- This is a debug APK, not a Play Store release.
-- It does not overclock CPU/GPU, change governors, disable thermal protection, or modify PUBG files.
-- Battery temperature is not CPU/GPU temperature.
-- Android thermal status is a severity level, not an exact chip temperature.
-- FPS measurement is not implemented in this foundation build.
-- PUBG regional packages may differ from `com.tencent.ig`.
+Workflow: `.github/workflows/android-build.yml`
+Artifact: `M21GO-stage2-debug-apk`
