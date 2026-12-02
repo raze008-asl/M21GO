@@ -56,7 +56,7 @@ class FloatingHudService : Service() {
     private val refreshTask = object : Runnable {
         override fun run() {
             refreshMetrics()
-            handler.postDelayed(this, 1500L)
+            handler.postDelayed(this, if (expanded) 5000L else 30000L)
         }
     }
 
@@ -117,8 +117,8 @@ class FloatingHudService : Service() {
     private fun addOverlay() {
         val previousX = windowParams?.x ?: 18
         val previousY = windowParams?.y ?: 280
-        val width = if (expanded) dp(270) else dp(68)
-        val height = if (expanded) dp(152) else dp(68)
+        val width = if (expanded) dp(270) else dp(72)
+        val height = if (expanded) dp(152) else dp(72)
         val params = WindowManager.LayoutParams(
             width,
             height,
@@ -148,12 +148,18 @@ class FloatingHudService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-        val title = label("FPS", 10, 0xFF9BEA36.toInt(), true)
-        val value = label("--", 21, 0xFFFFFFFF.toInt(), true)
+        val title = label("FPS", 9, 0xFF9BEA36.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
+        val value = label("--", 22, 0xFFFFFFFF.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
         fpsValue = value
-        stack.addView(title)
-        stack.addView(value)
-        bubble.addView(stack, FrameLayout.LayoutParams(-1, -1))
+        stack.addView(title, LinearLayout.LayoutParams(-1, dp(15)))
+        stack.addView(value, LinearLayout.LayoutParams(-1, dp(29)))
+        bubble.addView(stack, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         bubble.setOnTouchListener(createDragTouchListener { setExpanded(true) })
         return bubble
     }
@@ -182,9 +188,12 @@ class FloatingHudService : Service() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(7), 0, dp(4))
         }
-        val fpsColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val fpsCaption = label("FPS", 9, 0xFF9BEA36.toInt(), true)
-        val fps = label("--", 27, 0xFFFFFFFF.toInt(), true)
+        val fpsColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val fpsCaption = label("FPS", 9, 0xFF9BEA36.toInt(), true).apply { gravity = Gravity.CENTER }
+        val fps = label("--", 27, 0xFFFFFFFF.toInt(), true).apply { gravity = Gravity.CENTER }
         fpsValue = fps
         fpsHint = label("NEED FPS SOURCE", 8, 0xFFADB8B0.toInt(), false)
         fpsColumn.addView(fpsCaption)
@@ -271,9 +280,15 @@ class FloatingHudService : Service() {
         overlayView = null
         expanded = value
         addOverlay()
+        // Refresh immediately after expanding, then use the expanded HUD interval.
+        handler.removeCallbacks(refreshTask)
+        handler.post(refreshTask)
     }
 
     private fun refreshMetrics() {
+        // The compact bubble only shows the FPS placeholder. Do not poll system metrics
+        // every few seconds while a game is in the foreground.
+        if (!expanded) return
         val status: DeviceStatus = runCatching { DeviceMonitor(this).readStatus() }.getOrNull() ?: return
         fpsValue?.text = "--"
         fpsHint?.text = "ACTUAL FPS NEEDS SHIZUKU"

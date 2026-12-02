@@ -6,7 +6,9 @@ data class DeviceStatus(
     val batteryPercent: Int?,
     val batteryTemperatureC: Float?,
     val thermalStatus: Int?,
-    val thermalLabel: String
+    val thermalLabel: String,
+    val systemLowMemory: Boolean,
+    val lowMemoryThresholdMb: Long
 ) {
     val usedRamMb: Long
         get() = (totalRamMb - availableRamMb).coerceAtLeast(0)

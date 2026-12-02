@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m21go.optimizer.data.DeviceMonitor
+import com.m21go.optimizer.data.GamePrepTools
 import com.m21go.optimizer.model.DeviceStatus
 import com.m21go.optimizer.overlay.FloatingHudService
 import com.m21go.optimizer.ui.theme.Background
@@ -68,6 +69,7 @@ import kotlinx.coroutines.delay
 private const val PUBG_FLASH_PACKAGE = "com.tencent.igfit"
 private const val STATE_PREFS = "m21go_state"
 private const val HUD_RUNNING_KEY = "hud_running"
+private const val DASHBOARD_VISIBLE_KEY = "dashboard_visible"
 
 @Composable
 fun DashboardScreen() {
@@ -80,12 +82,15 @@ fun DashboardScreen() {
     var optimizeMessage by remember { mutableStateOf("Checking device status…") }
 
     LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
         while (true) {
-            status = runCatching { monitor.readStatus() }.getOrNull()
-            overlayAllowed = Settings.canDrawOverlays(context)
-            hudRunning = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(HUD_RUNNING_KEY, false)
-            delay(1800)
+            // Do not keep refreshing the dashboard while PUBG or another app is foreground.
+            if (prefs.getBoolean(DASHBOARD_VISIBLE_KEY, true)) {
+                status = runCatching { monitor.readStatus() }.getOrNull()
+                overlayAllowed = Settings.canDrawOverlays(context)
+                hudRunning = prefs.getBoolean(HUD_RUNNING_KEY, false)
+            }
+            delay(5000)
         }
     }
 
@@ -158,9 +163,14 @@ fun DashboardScreen() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Memory, contentDescription = null, tint = NeonGreen)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                    Text("RAM USAGE", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("APPROX. RAM IN USE", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     Text("${s.ramUsagePercent}%", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
-                                    Text("${s.availableRamMb} MB free / ${s.totalRamMb} MB total", color = TextSecondary, fontSize = 10.sp)
+                                    Text("${s.availableRamMb} MB available / ${s.totalRamMb} MB total", color = TextSecondary, fontSize = 10.sp)
+                                    Text(
+                                        if (s.systemLowMemory) "ANDROID MEMORY PRESSURE: LOW" else "ANDROID MEMORY PRESSURE: NORMAL",
+                                        color = if (s.systemLowMemory) WarningOrange else NeonGreen,
+                                        fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                    )
                                 }
                                 Text("${(s.availableRamMb / 1024f).let { "%.1f".format(it) }} GB\nFREE", color = NeonGreen,
                                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -234,19 +244,21 @@ fun DashboardScreen() {
                 }
 
                 Panel {
-                    Text("ONE-TAP GAME PREP", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                    Text("Checks RAM and thermal status, then gives a safe recommendation. It does not overclock or kill background apps.",
-                        color = TextSecondary, fontSize = 10.sp)
+                    Text("EXTREME GAME PREP", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        "Low-overhead prep: clear M21 GO's own temporary cache, re-check Android memory pressure, and open system app management for apps you choose to stop.",
+                        color = TextSecondary, fontSize = 10.sp
+                    )
                     Button(
                         onClick = {
+                            val cacheBytes = runCatching { GamePrepTools.clearOwnCache(context) }.getOrDefault(0L)
                             val current = runCatching { monitor.readStatus() }.getOrNull()
                             status = current
+                            val cacheMb = cacheBytes / (1024f * 1024f)
                             optimizeMessage = when {
-                                current == null -> "Couldn't read device status. Try again."
-                                (current.thermalStatus ?: 0) >= 3 -> "Your device reports a high thermal condition (${current.thermalLabel}). Let the phone cool before a long match. Keep the cooler airflow clear."
-                                (current.batteryTemperatureC ?: 0f) >= 43f -> "Battery temperature is ${"%.1f°C".format(current.batteryTemperatureC ?: 0f)}. Consider cooling the phone before gaming."
-                                current.availableRamMb < 650 -> "Available RAM is ${current.availableRamMb} MB. Close apps you don't need manually before launching the game."
-                                else -> "Device snapshot looks okay. M21 GO refreshed RAM, battery and thermal readings. This check does not change CPU/GPU clocks or guarantee higher FPS."
+                                current == null -> "M21 GO cache cleanup completed (${"%.2f".format(cacheMb)} MB). Device status could not be read. This cleanup only touches M21 GO files."
+                                current.systemLowMemory -> "M21 GO temporary cache cleared: ${"%.2f".format(cacheMb)} MB. Android currently reports LOW MEMORY pressure (available ${current.availableRamMb} MB; system threshold ${current.lowMemoryThresholdMb} MB). Open App Manager and manually stop only apps you do not need. M21 GO cannot safely force-stop other apps."
+                                else -> "M21 GO temporary cache cleared: ${"%.2f".format(cacheMb)} MB. Android reports NORMAL memory pressure (available ${current.availableRamMb} MB; low-memory threshold ${current.lowMemoryThresholdMb} MB). A high RAM percentage alone does not mean the system is running out of usable memory."
                             }
                             showOptimizeDialog = true
                         },
@@ -254,8 +266,23 @@ fun DashboardScreen() {
                         colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = Background),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("⚡  QUICK OPTIMIZE CHECK", fontWeight = FontWeight.Black, fontSize = 11.sp)
+                        Text("⚡  RUN EXTREME GAME PREP", fontWeight = FontWeight.Black, fontSize = 11.sp)
                     }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)) }
+                                .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonGreen),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("OPEN ANDROID APP MANAGER", fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                    }
+                    Text(
+                        "No fake RAM cleaner: Android controls other apps' processes. Force-stopping everything can make apps restart and use more resources. Pick only non-essential apps in system settings.",
+                        color = TextSecondary, fontSize = 9.sp
+                    )
                 }
             }
 
@@ -289,7 +316,7 @@ fun DashboardScreen() {
                     Text("The floating widget reserves a live FPS field, but it currently shows -- until an FPS data source is connected. Display Hz is reported separately so it won't be mistaken for game FPS.",
                         color = TextSecondary, fontSize = 10.sp)
                 }
-                Text("M21 GO • STAGE 2 • BUILD 0.2.0", color = TextSecondary.copy(alpha = 0.65f), fontSize = 9.sp,
+                Text("M21 GO • STAGE 2.1 • BUILD 0.2.1", color = TextSecondary.copy(alpha = 0.65f), fontSize = 9.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 24.dp))
             }
         }

@@ -43,7 +43,9 @@ class DeviceMonitor(private val context: Context) {
             batteryPercent = batteryPercent,
             batteryTemperatureC = batteryTemp,
             thermalStatus = thermal,
-            thermalLabel = thermalLabel(thermal)
+            thermalLabel = thermalLabel(thermal),
+            systemLowMemory = memoryInfo.lowMemory,
+            lowMemoryThresholdMb = memoryInfo.threshold / (1024L * 1024L)
         )
     }
 
